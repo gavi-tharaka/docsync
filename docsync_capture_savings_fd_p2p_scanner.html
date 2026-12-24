@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DocSync Capture — Savings &amp; FD P2P Scanner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#0b0e1a',
+            surface: '#14182b',
+            elevated: '#1c223d',
+            borderline: '#2a3154'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background: #0b0e1a; color: #f1f5f9; -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen pb-28 font-sans antialiased">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-obsidian/90 backdrop-blur-md border-b border-borderline px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-3 h-3 rounded-full bg-gradient-to-tr from-violet-600 to-indigo-400 shadow-[0_0_12px_rgba(124,58,237,0.7)]"></div>
+      <div>
+        <h1 class="font-bold text-base tracking-tight leading-none">DocSync</h1>
+        <p id="storageSummary" class="text-[11px] text-slate-400 mt-0.5">0 photos • 0 KB in local memory</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="btnSettings" class="p-2 rounded-xl bg-surface border border-borderline text-slate-300 hover:text-white" title="Settings">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+      <button id="btnResetSession" class="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold hover:bg-rose-500/25">
+        New Customer
+      </button>
+    </div>
+  </header>
+
+  <!-- Account Preset Bar (Savings vs FD) -->
+  <div class="px-4 pt-3 max-w-xl mx-auto">
+    <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-surface border border-borderline">
+      <button id="btnPresetSavings" class="py-2 rounded-xl text-xs font-bold transition">Savings Account</button>
+      <button id="btnPresetFD" class="py-2 rounded-xl text-xs font-bold transition">Fixed Deposit (FD)</button>
+    </div>
+  </div>
+
+  <!-- Applicant Tabs (Applicant 1, Applicant 2...) -->
+  <nav class="px-4 pt-3 pb-2 max-w-xl mx-auto flex items-center gap-2 overflow-x-auto no-scrollbar">
+    <div id="applicantTabs" class="flex items-center gap-2"></div>
+    <button id="btnAddApplicant" class="shrink-0 px-3 py-1.5 rounded-xl bg-surface border border-dashed border-indigo-400/50 text-indigo-300 text-xs font-semibold hover:bg-elevated">
+      + Joint Applicant
+    </button>
+  </nav>
+
+  <!-- Document Slots List -->
+  <main class="px-4 pt-1 max-w-xl mx-auto">
+    <div id="slotList" class="space-y-2.5"></div>
+
+    <!-- Quick Actions Row for Extras -->
+    <div class="mt-4 flex gap-2">
+      <button id="btnAddMobilePair" class="hidden flex-1 py-2.5 px-3 rounded-2xl bg-indigo-500/15 border border-indigo-400/40 text-indigo-300 text-xs font-semibold hover:bg-indigo-500/25 transition">
+        + Mobile Consent (x2)
+      </button>
+      <button id="btnAddOptionalDoc" class="flex-1 py-2.5 px-3 rounded-2xl bg-surface border border-dashed border-borderline text-slate-300 text-xs font-semibold hover:border-indigo-400/60 hover:text-white transition">
+        + Add Optional Document
+      </button>
+    </div>
+  </main>
+
+  <!-- Hidden File Inputs -->
+  <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+  <input id="galleryInput" type="file" accept="image/*" class="hidden" />
+
+  <!-- Floating Bottom Action Bar -->
+  <div class="fixed bottom-0 inset-x-0 z-30 bg-obsidian/95 backdrop-blur-md border-t border-borderline p-4">
+    <div class="max-w-xl mx-auto flex items-center gap-3">
+      <button id="btnOpenSend" disabled class="flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-bold text-sm shadow-[0_6px_20px_rgba(124,58,237,0.4)] disabled:opacity-40 disabled:shadow-none active:scale-[0.99] transition">
+        Scan QR &amp; Send (0 Photos)
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: Scan QR & Send -->
+  <div id="sendModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-md bg-surface border border-borderline rounded-t-3xl sm:rounded-3xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base">Connect to Tablet / PC</h2>
+        <button id="btnCloseSend" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+
+      <div id="qrReaderWrap" class="rounded-2xl overflow-hidden bg-black border border-borderline min-h-[220px] flex items-center justify-center relative">
+        <div id="qrReader" class="w-full"></div>
+        <button id="btnStartScan" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">
+          Start Camera QR Scanner
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input id="manualCodeInput" type="text" maxlength="6" placeholder="Or enter 6-char code" class="flex-1 bg-obsidian border border-borderline rounded-xl px-3.5 py-2.5 text-sm font-mono uppercase tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-violet-500" />
+        <button id="btnConnectCode" class="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-bold">
+          Send
+        </button>
+      </div>
+
+      <div id="transferStatus" class="hidden rounded-xl bg-obsidian border border-borderline p-3 text-xs space-y-2">
+        <div id="transferText" class="text-indigo-300 font-medium">Connecting...</div>
+        <div class="w-full h-2 bg-elevated rounded-full overflow-hidden">
+          <div id="transferBar" class="h-full bg-gradient-to-r from-violet-500 to-emerald-400 w-0 transition-all"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Settings -->
+  <div id="settingsModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-surface border border-borderline rounded-3xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base">Compression &amp; Storage</h2>
+        <button id="btnCloseSettings" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+
+      <div class="space-y-3 text-sm">
+        <div>
+          <label class="flex justify-between text-xs text-slate-300 mb-1">
+            <span>Max Image Width/Height</span>
+            <span id="lblMaxDim" class="font-mono text-indigo-300">1280px</span>
+          </label>
+          <input id="rngMaxDim" type="range" min="800" max="2000" step="160" value="1280" class="w-full accent-violet-500" />
+        </div>
+
+        <div>
+          <label class="flex justify-between text-xs text-slate-300 mb-1">
+            <span>JPEG Quality</span>
+            <span id="lblQuality" class="font-mono text-indigo-300">75%</span>
+          </label>
+          <input id="rngQuality" type="range" min="50" max="92" step="5" value="75" class="w-full accent-violet-500" />
+        </div>
+
+        <label class="flex items-center justify-between pt-2 border-t border-borderline cursor-pointer">
+          <span class="text-xs text-slate-300">Auto-wipe phone after transfer</span>
+          <input id="chkAutoWipe" type="checkbox" class="w-4 h-4 accent-violet-500" />
+        </label>
+      </div>
+
+      <button id="btnSaveSettings" class="w-full py-2.5 rounded-xl bg-violet-600 text-white font-semibold text-sm">Done</button>
+    </div>
+  </div>
+
+  <!-- MODAL: Add Optional Document (Exact Official Catalog) -->
+  <div id="optionalDocModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-md bg-surface border border-borderline rounded-t-3xl sm:rounded-3xl p-5 space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-base">Add Document for Applicant <span id="optAppNum">1</span></h2>
+        <button id="btnCloseOptional" class="text-slate-400 hover:text-white text-xl leading-none px-2">&times;</button>
+      </div>
+
+      <div>
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Common Extras</div>
+        <div id="quickDocChips" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <div class="space-y-2 pt-2 border-t border-borderline">
+        <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">All Categories &amp; Sub-Categories</label>
+        <select id="catalogSelect" class="w-full bg-obsidian border border-borderline rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-violet-500"></select>
+        <button id="btnConfirmOptional" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-sm">
+          Add Selected Document
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const ROOM_PREFIX = "docsync-p2p-";
+      const DB_NAME = "DocSyncLocalDB_v2";
+      const STORE_NAME = "photos";
+
+      // Exact Category & Sub-Category catalog from the system's Add modal
+      const DOC_CATALOG = [
+        { categoryCode: "APPLICATION", subCategoryCode: "UTILITY_BILLS", label: "Utility Bills", quick: true },
+        { categoryCode: "APPLICATION", subCategoryCode: "SALARY_SLIP", label: "Salary Slip", quick: true },
+        { categoryCode: "APPLICATION", subCategoryCode: "LETTER_FROM_A_PUBLIC_AUTHORITY", label: "Letter From A Public Authority", quick: true },
+        { categoryCode: "APPLICATION", subCategoryCode: "MOBILE_CONSENT_FORM", label: "Mobile Consent Form", quick: true },
+        { categoryCode: "APPLICATION", subCategoryCode: "PHOTO", label: "Photo", quick: true },
+        { categoryCode: "OTHER", subCategoryCode: "OTHERS", label: "Others", quick: true },
+        { categoryCode: "APPLICATION", subCategoryCode: "BIRTH_CERTIFICATE", label: "Birth Certificate" },
+        { categoryCode: "APPLICATION", subCategoryCode: "DISTRICT_SECRETARIAT_LETTER", label: "District Secretariat Letter" },
+        { categoryCode: "APPLICATION", subCategoryCode: "DRIVING_LICENSE", label: "Driving License" },
+        { categoryCode: "APPLICATION", subCategoryCode: "EMPLOYMENT_CONTRACT", label: "Employment Contract" },
+        { categoryCode: "APPLICATION", subCategoryCode: "PASSPORT", label: "Passport" },
+        { categoryCode: "APPLICATION", subCategoryCode: "NATIONAL_IDENTITY", label: "National Identity" },
+        { categoryCode: "APPLICATION", subCategoryCode: "BANK_STATEMENTS", label: "Bank Statements" },
+        { categoryCode: "APPLICATION", subCategoryCode: "TENANCY_AGREEMENT", label: "Tenancy Agreement" },
+        { categoryCode: "APPLICATION", subCategoryCode: "AML_VERIFICATION", label: "AML Verification" },
+        { categoryCode: "APPLICATION", subCategoryCode: "FATCA_W09", label: "FATCA W09" },
+        { categoryCode: "APPLICATION", subCategoryCode: "INLAND_REVENUE_DECLARATION", label: "Inland Revenue Declaration" },
+        { categoryCode: "TIN_CERTIFICATE_CATEGORY", subCategoryCode: "TIN_CERTIFICATE", label: "TIN Certificate" },
+        { categoryCode: "APPLICATION", subCategoryCode: "IDENTITY_DOCUMENT_FRONT", label: "Identity Document Side 1" },
+        { categoryCode: "APPLICATION", subCategoryCode: "IDENTITY_DOCUMENT_BACK", label: "Identity Document Side 2" }
+      ];
+
+      function buildPresetSlots(preset, appIdx) {
+        if (preset === "fd") {
+          return [
+            { slotId: `a${appIdx}_nic1`, categoryCode: "APPLICATION", subCategoryCode: "IDENTITY_DOCUMENT_FRONT", subCategoryLabel: "Identity Document Side 1", displayLabel: "Identity Document Side 1", mode: "update_or_add" },
+            { slotId: `a${appIdx}_nic2`, categoryCode: "APPLICATION", subCategoryCode: "IDENTITY_DOCUMENT_BACK", subCategoryLabel: "Identity Document Side 2", displayLabel: "Identity Document Side 2", mode: "update_or_add" },
+            { slotId: `a${appIdx}_photo1`, categoryCode: "APPLICATION", subCategoryCode: "PHOTO", subCategoryLabel: "Photo", displayLabel: "Photo (1)", mode: "update_or_add" },
+            { slotId: `a${appIdx}_photo2`, categoryCode: "APPLICATION", subCategoryCode: "PHOTO", subCategoryLabel: "Photo", displayLabel: "Photo (2 • Add New)", mode: "add_new" },
+            { slotId: `a${appIdx}_others1`, categoryCode: "OTHER", subCategoryCode: "OTHERS", subCategoryLabel: "Others", displayLabel: "Others", mode: "add_new" }
+          ];
+        }
+        // Default: Savings Account
+        return [
+          { slotId: `a${appIdx}_nic1`, categoryCode: "APPLICATION", subCategoryCode: "IDENTITY_DOCUMENT_FRONT", subCategoryLabel: "Identity Document Side 1", displayLabel: "Identity Document Side 1", mode: "update_or_add" },
+          { slotId: `a${appIdx}_nic2`, categoryCode: "APPLICATION", subCategoryCode: "IDENTITY_DOCUMENT_BACK", subCategoryLabel: "Identity Document Side 2", displayLabel: "Identity Document Side 2", mode: "update_or_add" },
+          { slotId: `a${appIdx}_photo1`, categoryCode: "APPLICATION", subCategoryCode: "PHOTO", subCategoryLabel: "Photo", displayLabel: "Photo", mode: "update_or_add" },
+          { slotId: `a${appIdx}_mob1`, categoryCode: "APPLICATION", subCategoryCode: "MOBILE_CONSENT_FORM", subCategoryLabel: "Mobile Consent Form", displayLabel: "Mobile Consent Form (1)", mode: "add_new" },
+          { slotId: `a${appIdx}_mob2`, categoryCode: "APPLICATION", subCategoryCode: "MOBILE_CONSENT_FORM", subCategoryLabel: "Mobile Consent Form", displayLabel: "Mobile Consent Form (2)", mode: "add_new" },
+          { slotId: `a${appIdx}_others1`, categoryCode: "OTHER", subCategoryCode: "OTHERS", subCategoryLabel: "Others", displayLabel: "Others", mode: "add_new" }
+        ];
+      }
+
+      let db = null;
+      let accountPreset = localStorage.getItem("ds2_preset") || "savings";
+      let applicantCount = Number(localStorage.getItem("ds2_applicantCount") || "1");
+      let activeApplicant = 1;
+      let extraSlotsByApp = JSON.parse(localStorage.getItem("ds2_extraSlots") || "{}");
+      let settings = JSON.parse(localStorage.getItem("ds2_settings") || '{"maxDim":1280,"quality":0.75,"autoWipe":false}');
+      let photosMap = new Map(); // key = slotId
+      let pendingSlot = null;
+      let qrScanner = null;
+
+      const $ = (id) => document.getElementById(id);
+
+      // --- IndexedDB ---
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const d = req.result;
+            if (!d.objectStoreNames.contains(STORE_NAME)) {
+              d.createObjectStore(STORE_NAME, { keyPath: "slotId" });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function loadAllPhotos() {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, "readonly");
+          const req = tx.objectStore(STORE_NAME).getAll();
+          req.onsuccess = () => {
+            photosMap.clear();
+            for (const item of req.result) photosMap.set(item.slotId, item);
+            resolve();
+          };
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function savePhoto(item) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          tx.objectStore(STORE_NAME).put(item);
+          tx.oncomplete = () => {
+            photosMap.set(item.slotId, item);
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+
+      async function deletePhoto(slotId) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          tx.objectStore(STORE_NAME).delete(slotId);
+          tx.oncomplete = () => {
+            photosMap.delete(slotId);
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+
+      async function clearAllPhotos() {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          tx.objectStore(STORE_NAME).clear();
+          tx.oncomplete = () => {
+            photosMap.clear();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+
+      // --- Compression ---
+      function compressImage(file, maxDim, quality) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              let { width, height } = img;
+              if (width > maxDim || height > maxDim) {
+                if (width >= height) {
+                  height = Math.round((height * maxDim) / width);
+                  width = maxDim;
+                } else {
+                  width = Math.round((width * maxDim) / height);
+                  height = maxDim;
+                }
+              }
+              const canvas = document.createElement("canvas");
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext("2d");
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(0, 0, width, height);
+              ctx.drawImage(img, 0, 0, width, height);
+              const base64Data = canvas.toDataURL("image/jpeg", quality);
+              const sizeKB = Math.round((base64Data.length * 3) / 4 / 1024);
+              resolve({ base64Data, sizeKB });
+            };
+            img.onerror = () => reject(new Error("Could not decode image."));
+            img.src = e.target.result;
+          };
+          reader.onerror = () => reject(new Error("Could not read file."));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function safeFilename(appIdx, subCode, slotId) {
+        const suffix = slotId.slice(-4);
+        const slug = (subCode || "doc").toLowerCase().replace(/[^a-z0-9]+/g, "_");
+        return `app${appIdx}_${slug}_${suffix}.jpg`;
+      }
+
+      function getSlotsFor(appIdx) {
+        const base = buildPresetSlots(accountPreset, appIdx);
+        const extras = extraSlotsByApp[String(appIdx)] || [];
+        return [...base, ...extras];
+      }
+
+      // --- Rendering ---
+      function renderPresetBar() {
+        const sBtn = $("btnPresetSavings");
+        const fBtn = $("btnPresetFD");
+        const activeCls = "py-2 rounded-xl text-xs font-bold transition bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow";
+        const idleCls = "py-2 rounded-xl text-xs font-semibold transition text-slate-400 hover:text-white";
+        sBtn.className = accountPreset === "savings" ? activeCls : idleCls;
+        fBtn.className = accountPreset === "fd" ? activeCls : idleCls;
+
+        // Show "+ Mobile Consent (x2)" quick button when in FD mode
+        const mobBtn = $("btnAddMobilePair");
+        if (accountPreset === "fd") mobBtn.classList.remove("hidden");
+        else mobBtn.classList.add("hidden");
+      }
+
+      function renderTabs() {
+        const wrap = $("applicantTabs");
+        wrap.innerHTML = "";
+        for (let idx = 1; idx <= applicantCount; idx++) {
+          const count = Array.from(photosMap.values()).filter((p) => p.applicantIndex === idx).length;
+          const active = idx === activeApplicant;
+          const btn = document.createElement("button");
+          btn.className = `shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${
+            active
+              ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md"
+              : "bg-surface border border-borderline text-slate-300"
+          }`;
+          btn.innerHTML =
+            `<span>Applicant ${idx}</span>` +
+            (count > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] ${active ? "bg-white/20" : "bg-elevated text-indigo-300"}">${count}</span>` : "");
+          btn.onclick = () => {
+            activeApplicant = idx;
+            renderAll();
+          };
+          wrap.appendChild(btn);
+        }
+      }
+
+      function renderSlots() {
+        const list = $("slotList");
+        list.innerHTML = "";
+        const slots = getSlotsFor(activeApplicant);
+
+        for (const slot of slots) {
+          const photo = photosMap.get(slot.slotId);
+          const isExtra = !!slot.isExtra;
+          const badgeHtml =
+            slot.mode === "add_new"
+              ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-500/20 text-violet-300">+ ADD</span>`
+              : `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300">ROW</span>`;
+
+          const card = document.createElement("div");
+          card.className = `rounded-2xl p-3 border transition ${
+            photo ? "bg-surface border-emerald-500/40" : "bg-surface border-borderline"
+          }`;
+
+          if (photo) {
+            card.innerHTML = `
+              <div class="flex items-center gap-3">
+                <img src="${photo.base64Data}" class="w-16 h-16 rounded-xl object-cover bg-black border border-borderline shrink-0" />
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-semibold text-sm text-white truncate">${slot.displayLabel}</span>
+                    ${badgeHtml}
+                  </div>
+                  <div class="text-xs text-emerald-400 font-medium mt-0.5">Saved • ${photo.sizeKB} KB</div>
+                  <div class="flex items-center gap-2 mt-2">
+                    <button class="btn-cam px-2.5 py-1 rounded-lg bg-elevated text-xs text-indigo-300 font-medium">Retake</button>
+                    <button class="btn-del px-2.5 py-1 rounded-lg bg-rose-500/15 text-xs text-rose-300 font-medium">Remove</button>
+                  </div>
+                </div>
+              </div>
+            `;
+            card.querySelector(".btn-cam").onclick = () => triggerCapture(slot, true);
+            card.querySelector(".btn-del").onclick = async () => {
+              await deletePhoto(slot.slotId);
+              renderAll();
+            };
+          } else {
+            card.innerHTML = `
+              <div class="flex items-center justify-between gap-2.5">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-semibold text-sm text-slate-100 truncate">${slot.displayLabel}</span>
+                    ${badgeHtml}
+                  </div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">${slot.categoryCode === "OTHER" ? "Category: Other" : "Category: Application"}</div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${isExtra ? `<button class="btn-rm-slot p-2 rounded-xl bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 text-xs" title="Remove slot">&times;</button>` : ""}
+                  <button class="btn-gal p-2.5 rounded-xl bg-elevated border border-borderline text-slate-300 hover:text-white" title="Pick from Gallery">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                  </button>
+                  <button class="btn-cam px-3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg>
+                    Capture
+                  </button>
+                </div>
+              </div>
+            `;
+            card.querySelector(".btn-cam").onclick = () => triggerCapture(slot, true);
+            card.querySelector(".btn-gal").onclick = () => triggerCapture(slot, false);
+            const rmBtn = card.querySelector(".btn-rm-slot");
+            if (rmBtn) {
+              rmBtn.onclick = () => {
+                const k = String(activeApplicant);
+                extraSlotsByApp[k] = (extraSlotsByApp[k] || []).filter((s) => s.slotId !== slot.slotId);
+                localStorage.setItem("ds2_extraSlots", JSON.stringify(extraSlotsByApp));
+                renderAll();
+              };
+            }
+          }
+
+          list.appendChild(card);
+        }
+      }
+
+      function renderSummary() {
+        const all = Array.from(photosMap.values());
+        const totalKB = all.reduce((acc, p) => acc + (p.sizeKB || 0), 0);
+        const sizeStr = totalKB > 1024 ? `${(totalKB / 1024).toFixed(2)} MB` : `${totalKB} KB`;
+        $("storageSummary").textContent = `${all.length} photo${all.length === 1 ? "" : "s"} • ${sizeStr} in local memory`;
+
+        const btn = $("btnOpenSend");
+        btn.disabled = all.length === 0;
+        btn.textContent = `Scan QR & Send (${all.length} Photo${all.length === 1 ? "" : "s"})`;
+      }
+
+      function renderAll() {
+        renderPresetBar();
+        renderTabs();
+        renderSlots();
+        renderSummary();
+      }
+
+      // --- Capture ---
+      function triggerCapture(slot, useCamera) {
+        pendingSlot = { ...slot, applicantIndex: activeApplicant };
+        const input = useCamera ? $("cameraInput") : $("galleryInput");
+        input.value = "";
+        input.click();
+      }
+
+      async function handleFileSelected(e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file || !pendingSlot) return;
+        const s = pendingSlot;
+        try {
+          const { base64Data, sizeKB } = await compressImage(file, settings.maxDim, settings.quality);
+          await savePhoto({
+            slotId: s.slotId,
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            applicantIndex: s.applicantIndex,
+            categoryCode: s.categoryCode,
+            subCategoryCode: s.subCategoryCode,
+            subCategoryLabel: s.subCategoryLabel,
+            displayLabel: s.displayLabel,
+            mode: s.mode,
+            filename: safeFilename(s.applicantIndex, s.subCategoryCode, s.slotId),
+            mimeType: "image/jpeg",
+            sizeKB,
+            base64Data
+          });
+          renderAll();
+        } catch (err) {
+          alert("Compression failed: " + err.message);
+        }
+      }
+
+      $("cameraInput").onchange = handleFileSelected;
+      $("galleryInput").onchange = handleFileSelected;
+
+      // --- Presets & Extra Slots ---
+      $("btnPresetSavings").onclick = () => {
+        accountPreset = "savings";
+        localStorage.setItem("ds2_preset", "savings");
+        renderAll();
+      };
+      $("btnPresetFD").onclick = () => {
+        accountPreset = "fd";
+        localStorage.setItem("ds2_preset", "fd");
+        renderAll();
+      };
+
+      $("btnAddApplicant").onclick = () => {
+        applicantCount++;
+        localStorage.setItem("ds2_applicantCount", String(applicantCount));
+        activeApplicant = applicantCount;
+        renderAll();
+      };
+
+      function addExtraSlot(catItem, customDisplay) {
+        const k = String(activeApplicant);
+        if (!extraSlotsByApp[k]) extraSlotsByApp[k] = [];
+        const existingSame = getSlotsFor(activeApplicant).filter(
+          (s) => s.subCategoryCode === catItem.subCategoryCode
+        ).length;
+        const label = customDisplay || (existingSame > 0 ? `${catItem.label} (${existingSame + 1})` : catItem.label);
+        extraSlotsByApp[k].push({
+          slotId: `a${activeApplicant}_ex_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          categoryCode: catItem.categoryCode,
+          subCategoryCode: catItem.subCategoryCode,
+          subCategoryLabel: catItem.label,
+          displayLabel: label,
+          mode: "add_new",
+          isExtra: true
+        });
+        localStorage.setItem("ds2_extraSlots", JSON.stringify(extraSlotsByApp));
+        renderAll();
+      }
+
+      $("btnAddMobilePair").onclick = () => {
+        const mob = DOC_CATALOG.find((c) => c.subCategoryCode === "MOBILE_CONSENT_FORM");
+        addExtraSlot(mob, "Mobile Consent Form (1)");
+        addExtraSlot(mob, "Mobile Consent Form (2)");
+      };
+
+      // Populate Optional Document Modal
+      function initOptionalModal() {
+        const chips = $("quickDocChips");
+        const select = $("catalogSelect");
+        chips.innerHTML = "";
+        select.innerHTML = "";
+
+        for (const item of DOC_CATALOG) {
+          if (item.quick) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "px-3 py-1.5 rounded-xl bg-elevated border border-borderline text-xs font-medium text-indigo-200 hover:border-violet-400";
+            b.textContent = `+ ${item.label}`;
+            b.onclick = () => {
+              addExtraSlot(item);
+              $("optionalDocModal").classList.replace("flex", "hidden");
+            };
+            chips.appendChild(b);
+          }
+          const opt = document.createElement("option");
+          opt.value = `${item.categoryCode}::${item.subCategoryCode}`;
+          opt.textContent = `${item.label} (${item.categoryCode === "OTHER" ? "Other" : item.categoryCode === "TIN_CERTIFICATE_CATEGORY" ? "TIN" : "Application"})`;
+          select.appendChild(opt);
+        }
+      }
+
+      $("btnAddOptionalDoc").onclick = () => {
+        $("optAppNum").textContent = String(activeApplicant);
+        $("optionalDocModal").classList.replace("hidden", "flex");
+      };
+      $("btnCloseOptional").onclick = () => $("optionalDocModal").classList.replace("flex", "hidden");
+      $("btnConfirmOptional").onclick = () => {
+        const [cat, sub] = $("catalogSelect").value.split("::");
+        const item = DOC_CATALOG.find((c) => c.categoryCode === cat && c.subCategoryCode === sub);
+        if (item) addExtraSlot(item);
+        $("optionalDocModal").classList.replace("flex", "hidden");
+      };
+
+      $("btnResetSession").onclick = async () => {
+        if (!confirm("Clear all captured photos from this phone and start a new customer?")) return;
+        await clearAllPhotos();
+        applicantCount = 1;
+        activeApplicant = 1;
+        extraSlotsByApp = {};
+        localStorage.setItem("ds2_applicantCount", "1");
+        localStorage.setItem("ds2_extraSlots", "{}");
+        renderAll();
+      };
+
+      // Settings Modal
+      $("btnSettings").onclick = () => {
+        $("rngMaxDim").value = settings.maxDim;
+        $("lblMaxDim").textContent = `${settings.maxDim}px`;
+        $("rngQuality").value = Math.round(settings.quality * 100);
+        $("lblQuality").textContent = `${Math.round(settings.quality * 100)}%`;
+        $("chkAutoWipe").checked = !!settings.autoWipe;
+        $("settingsModal").classList.replace("hidden", "flex");
+      };
+      $("rngMaxDim").oninput = (e) => ($("lblMaxDim").textContent = `${e.target.value}px`);
+      $("rngQuality").oninput = (e) => ($("lblQuality").textContent = `${e.target.value}%`);
+      const closeSettings = () => {
+        settings = {
+          maxDim: Number($("rngMaxDim").value),
+          quality: Number($("rngQuality").value) / 100,
+          autoWipe: $("chkAutoWipe").checked
+        };
+        localStorage.setItem("ds2_settings", JSON.stringify(settings));
+        $("settingsModal").classList.replace("flex", "hidden");
+      };
+      $("btnSaveSettings").onclick = closeSettings;
+      $("btnCloseSettings").onclick = closeSettings;
+
+      // --- QR Scan & WebRTC Transfer ---
+      async function stopScanner() {
+        if (qrScanner) {
+          try { await qrScanner.stop(); } catch (_) {}
+          try { qrScanner.clear(); } catch (_) {}
+          qrScanner = null;
+        }
+        $("btnStartScan").classList.remove("hidden");
+      }
+
+      $("btnOpenSend").onclick = () => {
+        $("transferStatus").classList.add("hidden");
+        $("manualCodeInput").value = "";
+        $("sendModal").classList.replace("hidden", "flex");
+      };
+
+      $("btnCloseSend").onclick = async () => {
+        await stopScanner();
+        $("sendModal").classList.replace("flex", "hidden");
+      };
+
+      $("btnStartScan").onclick = async () => {
+        $("btnStartScan").classList.add("hidden");
+        qrScanner = new Html5Qrcode("qrReader");
+        try {
+          await qrScanner.start(
+            { facingMode: "environment" },
+            { fps: 10, qrbox: { width: 200, height: 200 } },
+            async (decodedText) => {
+              const cleaned = decodedText.replace(/^DOCSYNC:/i, "").trim().toUpperCase();
+              if (/^[A-Z0-9]{6}$/.test(cleaned)) {
+                $("manualCodeInput").value = cleaned;
+                await stopScanner();
+                sendBatchToCode(cleaned);
+              }
+            },
+            () => {}
+          );
+        } catch (err) {
+          $("btnStartScan").classList.remove("hidden");
+          alert("Camera scanner needs HTTPS (e.g. GitHub Pages). You can still type the 6-char code below!");
+        }
+      };
+
+      $("btnConnectCode").onclick = () => {
+        const code = $("manualCodeInput").value.trim().toUpperCase();
+        if (code.length !== 6) return alert("Enter the 6-character room code shown on the tablet.");
+        stopScanner();
+        sendBatchToCode(code);
+      };
+
+      function sendBatchToCode(code) {
+        const items = Array.from(photosMap.values());
+        if (items.length === 0) return;
+
+        const statusBox = $("transferStatus");
+        const statusText = $("transferText");
+        const bar = $("transferBar");
+        statusBox.classList.remove("hidden");
+        statusText.textContent = `Connecting to ${code}...`;
+        bar.style.width = "5%";
+
+        const peer = new Peer({ debug: 1 });
+        peer.on("open", () => {
+          const conn = peer.connect(ROOM_PREFIX + code, { reliable: true });
+          let acked = 0;
+
+          conn.on("open", async () => {
+            statusText.textContent = `Connected! Sending ${items.length} photos...`;
+            conn.send({ type: "BATCH_START", total: items.length });
+
+            for (let i = 0; i < items.length; i++) {
+              const p = items[i];
+              conn.send({
+                type: "DOC_ITEM",
+                slotId: p.slotId,
+                id: p.id,
+                applicantIndex: p.applicantIndex,
+                categoryCode: p.categoryCode,
+                subCategoryCode: p.subCategoryCode,
+                subCategoryLabel: p.subCategoryLabel,
+                displayLabel: p.displayLabel,
+                mode: p.mode,
+                filename: p.filename,
+                mimeType: p.mimeType,
+                sizeKB: p.sizeKB,
+                base64Data: p.base64Data
+              });
+              await new Promise((r) => setTimeout(r, 120));
+            }
+            conn.send({ type: "BATCH_DONE" });
+          });
+
+          conn.on("data", async (msg) => {
+            if (msg && msg.type === "ACK") {
+              acked++;
+              const pct = Math.round((acked / items.length) * 100);
+              bar.style.width = `${pct}%`;
+              statusText.textContent = `Transferred ${acked} / ${items.length} photos...`;
+              if (acked >= items.length) {
+                statusText.textContent = `All ${items.length} photos sent directly to Tablet!`;
+                if (settings.autoWipe) {
+                  await clearAllPhotos();
+                  renderAll();
+                }
+                setTimeout(() => {
+                  try { conn.close(); peer.destroy(); } catch (_) {}
+                }, 800);
+              }
+            }
+          });
+
+          conn.on("error", (err) => {
+            statusText.textContent = `Transfer error: ${err.message || err}`;
+          });
+        });
+
+        peer.on("error", (err) => {
+          statusText.textContent = `Connection failed (${err.type || err.message}). Check room code or network.`;
+        });
+      }
+
+      // --- Boot ---
+      (async () => {
+        db = await openDB();
+        await loadAllPhotos();
+        initOptionalModal();
+        renderAll();
+      })();
+    })();
+  </script>
+</body>
+</html>
